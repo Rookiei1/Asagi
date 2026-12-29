@@ -1,6 +1,5 @@
 DerivedData/
 build/
-*.xcodeproj/
+xcuserdata/
 *.xcworkspace/
 .DS_Store
-App/Info.plist

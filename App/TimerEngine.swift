@@ -30,7 +30,7 @@ struct TimerEngine: Codable {
     var phase: Phase = .focus
     var remaining: Int = 1500
     var deadline: Date? = nil
-    var duration: Int = 1500
+    private(set) var duration: Int = 1500
     var records: [Record] = []
     var label: String = ""
     var cycle: Int = 0
@@ -49,21 +49,12 @@ struct TimerEngine: Codable {
     mutating func start(_ now: Date) {
         guard deadline == nil else { return }
 
-        if remaining <= 0 {
-            remaining = totalSeconds(for: phase)
-            duration = remaining
-        }
-
         deadline = now.addingTimeInterval(TimeInterval(remaining))
     }
 
     mutating func pause(_ now: Date) {
-        guard let deadline else { return }
-
-        if tick(now) { return }
-        let left = deadline.timeIntervalSince(now)
-        remaining = min(duration, max(0, Int(left.rounded(.up))))
-        self.deadline = nil
+        guard isRunning, !tick(now) else { return }
+        deadline = nil
     }
 
     mutating func reset() {
@@ -71,8 +62,6 @@ struct TimerEngine: Codable {
     }
 
     mutating func skip() {
-        deadline = nil
-
         switch phase {
         case .focus:
             // A skipped focus session is neither recorded nor counted.
@@ -87,51 +76,19 @@ struct TimerEngine: Codable {
 
     @discardableResult
     mutating func tick(_ now: Date) -> Bool {
-        guard let activeDeadline = deadline else { return false }
-
-        guard now >= activeDeadline else {
-            remaining = min(
-                duration,
-                max(0, Int(activeDeadline.timeIntervalSince(now).rounded(.up)))
-            )
-            return false
-        }
-
         var transitions = 0
-        var completionDate = activeDeadline
-
-        while now >= completionDate {
-            transitions += 1
-            completeCurrentPhase(at: completionDate)
-
-            let shouldAutoStart: Bool
-            switch phase {
-            case .focus:
-                shouldAutoStart = autoFocus
-            case .shortBreak, .longBreak:
-                shouldAutoStart = autoBreak
-            }
-
-            if shouldAutoStart && duration > 0 && transitions < 2 * interval {
-                completionDate = completionDate.addingTimeInterval(TimeInterval(duration))
-                deadline = completionDate
-                remaining = duration
-
-                if now < completionDate {
-                    remaining = min(
-                        duration,
-                        max(0, Int(completionDate.timeIntervalSince(now).rounded(.up)))
-                    )
-                    break
-                }
-            } else {
-                deadline = nil
-                remaining = duration
+        while let end = deadline {
+            let left = end.timeIntervalSince(now)
+            if left > 0 {
+                remaining = min(duration, Int(left.rounded(.up)))
                 break
             }
+            completeCurrentPhase(at: end)
+            transitions += 1
+            let shouldStart = phase == .focus ? autoFocus : autoBreak
+            if shouldStart && transitions < 2 * interval { start(end) }
         }
-
-        return true
+        return transitions > 0
     }
 
     // MARK: - Helpers

@@ -17,12 +17,6 @@ jobs:
         run: |
           swiftc App/TimerEngine.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
           "$RUNNER_TEMP/tests"
-      - name: Generate Xcode project
-        run: |
-          curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
-          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Compile iOS
         run: |
           set -o pipefail
@@ -31,7 +25,7 @@ jobs:
       - name: Check simulator layout
         run: |
           set -o pipefail
-          xcodebuild -scheme Asagi -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E '(warning:|error:|BUILD (SUCCEEDED|FAILED))'
+          xcodebuild -scheme Asagi -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | grep -E '(warning:|error:|BUILD (SUCCEEDED|FAILED))'
           phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for group in json.load(sys.stdin)["devices"].values() for d in group if d["name"].startswith("iPhone")))')
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone" -b
@@ -39,7 +33,7 @@ jobs:
           xcrun simctl launch "$phone" com.rookiei1.asagi
           sleep 3
           xcrun simctl io "$phone" screenshot home.png
-          xcrun simctl launch "$phone" --terminate-running-process com.rookiei1.asagi
+          xcrun simctl terminate "$phone" com.rookiei1.asagi
       - uses: actions/upload-artifact@v6
         with:
           name: preview

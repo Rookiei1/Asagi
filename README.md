@@ -9,13 +9,7 @@ iPhone 番茄钟，使用 SwiftUI，支持 iOS 17 及以上版本。计时和专
 
 ## 运行
 
-在 Mac 上安装 Xcode 和 XcodeGen，进入仓库目录，运行以下命令。打开工程后选择 iPhone 模拟器，按 ⌘R。真机运行需选择自己的开发团队并配置签名。
-
-```sh
-brew install xcodegen
-xcodegen generate
-open Asagi.xcodeproj
-```
+在 Mac 上用 Xcode 16 或更新版本打开 `Asagi.xcodeproj`，选择 iPhone 模拟器，按 ⌘R。真机运行需选择自己的开发团队并配置签名。
 
 ## 检查
 

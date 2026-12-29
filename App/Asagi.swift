@@ -31,6 +31,7 @@ final class FocusStore: ObservableObject {
     @Published var storageError = false
     @Published var notificationError = false
     private var active = false
+    private var readFailed = false
     private let center = UNUserNotificationCenter.current()
     private let file = URL.documentsDirectory.appendingPathComponent("focus.json")
     private var alerts: Task<Void, Never>?
@@ -40,6 +41,7 @@ final class FocusStore: ObservableObject {
             do {
                 timer = try JSONDecoder().decode(TimerEngine.self, from: Data(contentsOf: file))
             } catch {
+                readFailed = true
                 storageError = true
             }
         }
@@ -54,7 +56,7 @@ final class FocusStore: ObservableObject {
     func refresh(silent: Bool = false) {
         guard active, timer.isRunning else { return }
         let now = Date()
-        guard let end = timer.deadline, now >= end || end.timeIntervalSince(now) <= Double(timer.remaining - 1) else { return }
+        guard let end = timer.deadline, end.timeIntervalSince(now) <= Double(timer.remaining - 1) else { return }
         if timer.tick(now) {
             save()
             if !silent {
@@ -76,10 +78,12 @@ final class FocusStore: ObservableObject {
 
     private func save() {
         updateScreen()
-        do {
-            try JSONEncoder().encode(timer).write(to: file, options: .atomic)
-        } catch {
-            storageError = true
+        if !readFailed {
+            do {
+                try JSONEncoder().encode(timer).write(to: file, options: .atomic)
+            } catch {
+                storageError = true
+            }
         }
         scheduleAlerts()
     }
@@ -103,6 +107,7 @@ final class FocusStore: ObservableObject {
                 let content = UNMutableNotificationContent()
                 content.title = plan.phase.title + "结束"
                 plan.tick(end)
+                if index == plan.interval * 2 - 1 { plan.pause(end) }
                 content.body = plan.isRunning ? "已开始" + plan.phase.title : "接下来是" + plan.phase.title
                 if plan.sound { content.sound = .default }
                 let trigger = UNTimeIntervalNotificationTrigger(

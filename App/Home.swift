@@ -25,7 +25,7 @@ struct Home: View {
 
     var body: some View {
         GeometryReader { geo in
-            let size = min(geo.size.width - 48, geo.size.height * 0.49)
+            let size = min(geo.size.width - 48, geo.size.height * 0.49, geo.size.height - 316)
             VStack(spacing: 0) {
                 HStack {
                     icon("chart.bar.xaxis", "专注记录") { sheet = .history }
@@ -81,7 +81,8 @@ struct Home: View {
                     }
                     .foregroundStyle(.secondary)
                 } else {
-                    Text("休息一下").font(.subheadline).foregroundStyle(.secondary).frame(height: 40)
+                    Label("接下来专注 \(timer.focusMinutes) 分钟", systemImage: "leaf")
+                        .font(.subheadline).foregroundStyle(.secondary).frame(height: 40)
                 }
 
                 Spacer(minLength: 12)
