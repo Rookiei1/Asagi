@@ -46,7 +46,7 @@ let legacy = """
   "isRunning": false,
   "records": [
     {"id":"D800B66F-B346-4A70-8033-ED33797FC114","end":0,"label":"旧记录","minutes":25},
-    {"id":"0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0","end":3600,"label":"含秒","minutes":2,"seconds":5}
+    {"id":"0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0","end":3600,"label":"含秒","minutes":2,"seconds":125}
   ]
 }
 """
