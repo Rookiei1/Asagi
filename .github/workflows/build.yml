@@ -2,6 +2,11 @@ name: iOS
 on:
   push:
     branches: [main]
+    paths:
+      - 'App/**'
+      - 'Tests/**'
+      - 'Asagi.xcodeproj/**'
+      - '.github/workflows/build.yml'
   workflow_dispatch:
 permissions:
   contents: read

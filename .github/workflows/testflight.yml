@@ -1,0 +1,56 @@
+name: TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Check, prepare signing, or upload
+        type: choice
+        options: [diagnose, bootstrap, release]
+        default: diagnose
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: asagi-testflight
+  cancel-in-progress: false
+jobs:
+  testflight:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Rookiei1/Asagi' && github.event.repository.private && github.actor == 'Rookiei1'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate Xcode and timer
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          swiftc App/TimerEngine.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
+          "$RUNNER_TEMP/tests"
+          xcodebuild -scheme Asagi -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+      - name: Install fastlane
+        run: |
+          gem install fastlane -v 2.241.0 --no-document
+          ruby -c fastlane/Fastfile
+      - name: Check Apple registrations and run selected operation
+        env:
+          MODE: ${{ inputs.mode }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD_NEXT }}
+          MATCH_GIT_URL: ${{ vars.MATCH_GIT_URL }}
+          MATCH_GIT_BRANCH: ${{ vars.MATCH_GIT_BRANCH }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          FASTLANE_SKIP_UPDATE_CHECK: '1'
+        run: fastlane ios ship
+      - name: Clean signing files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/asagi.p8"
+          security delete-keychain asagi_ci.keychain || true
