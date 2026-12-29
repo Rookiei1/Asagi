@@ -16,28 +16,27 @@ struct Settings: View {
         NavigationStack {
             Form {
                 Section {
-                    minutes("专注", \.focusMinutes, 1...120)
                     minutes("短休息", \.shortMinutes, 1...30)
                     minutes("长休息", \.longMinutes, 1...60)
                     Stepper("每 \(timer.interval) 轮长休息一次", value: binding(\.interval), in: 2...8)
                 } header: {
-                    Text("时长与间隔")
+                    Text("休息时长与间隔")
                 } footer: {
-                    Text("进行中的计时保留原时长。")
+                    Text("专注从零开始，点结束保存实际时长。")
                 }
                 Section {
                     Toggle("自动开始休息", isOn: binding(\.autoBreak))
                     Toggle("自动开始专注", isOn: binding(\.autoFocus))
                     Stepper("每日目标  \(timer.goal) 轮", value: binding(\.goal), in: 1...16)
                 } footer: {
-                    Text("长时间离开时，最多自动计时一个完整周期。")
+                    Text("自动开始专注后，计时会持续到你暂停或结束。")
                 }
                 Section("提醒") {
-                    Toggle("后台通知", isOn: Binding(get: { timer.notifications }, set: { on in
+                    Toggle("休息结束通知", isOn: Binding(get: { timer.notifications }, set: { on in
                         if on { store.enableNotifications() }
                         else { store.change { $0.notifications = false } }
                     }))
-                    Toggle("结束提示音", isOn: binding(\.sound))
+                    Toggle("休息结束提示音", isOn: binding(\.sound))
                     Toggle("计时中保持亮屏", isOn: binding(\.keepAwake))
                 }
             }
@@ -57,7 +56,7 @@ struct Settings: View {
         Picker(title, selection: Binding(get: { timer[keyPath: key] }, set: { value in
             store.change { timer in
                 timer[keyPath: key] = value
-                if !timer.isRunning && timer.remaining == timer.duration { timer.reset() }
+                if timer.idle { timer.reset() }
             }
         })) {
             ForEach(range, id: \.self) { Text("\($0) 分钟").tag($0) }
@@ -161,7 +160,7 @@ struct History: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text("\(record.minutes) 分钟").monospacedDigit()
+                            Text(record.totalSeconds.clockText).monospacedDigit()
                         }
                         .swipeActions {
                             Button("删除", role: .destructive) { deletion = record }
@@ -171,7 +170,7 @@ struct History: View {
                     HStack {
                         Text(selected == nil ? "全部记录" : "当日记录")
                         Spacer()
-                        Text("\(records.count) 轮 · \(records.reduce(0) { $0 + $1.minutes }) 分钟")
+                        Text("\(records.count) 轮 · \(records.reduce(0) { $0 + $1.totalSeconds }.clockText)")
                     }
                 }
             }
@@ -188,19 +187,19 @@ struct History: View {
 
     private var chart: some View {
         let totals = Dictionary(grouping: store.timer.records) { calendar.startOfDay(for: $0.end) }
-            .mapValues { $0.reduce(0) { $0 + $1.minutes } }
+            .mapValues { $0.reduce(0) { $0 + $1.totalSeconds } }
         let maximum = max(1, days.map { totals[$0] ?? 0 }.max() ?? 0)
         return HStack(spacing: 3) {
             ForEach(days, id: \.self) { day in
-                let minutes = totals[day] ?? 0
+                let seconds = totals[day] ?? 0
                 Button {
                     selected = selected == day ? nil : day
                 } label: {
                     VStack(spacing: 6) {
-                        Text("\(minutes)").font(.caption2).minimumScaleFactor(0.65)
+                        Text(seconds == 0 ? "0" : seconds.clockText).font(.caption2).minimumScaleFactor(0.65)
                         Capsule()
-                            .fill(minutes == 0 ? Color.secondary.opacity(0.2) : Color.teal)
-                            .frame(width: 15, height: max(5, 85 * CGFloat(minutes) / CGFloat(maximum)))
+                            .fill(seconds == 0 ? Color.secondary.opacity(0.2) : Color.teal)
+                            .frame(width: 15, height: max(5, 85 * CGFloat(seconds) / CGFloat(maximum)))
                             .frame(height: 85, alignment: .bottom)
                         Text(day.formatted(.dateTime.day())).font(.caption)
                     }
@@ -210,7 +209,7 @@ struct History: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(day.formatted(date: .abbreviated, time: .omitted))，\(minutes) 分钟")
+                .accessibilityLabel("\(day.formatted(date: .abbreviated, time: .omitted))，\(seconds.clockText)")
             }
         }
     }

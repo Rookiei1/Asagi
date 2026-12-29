@@ -7,7 +7,7 @@ struct Home: View {
     @State private var confirm: Action?
     private var timer: TimerEngine { store.timer }
     private var color: Color { timer.phase.color }
-    private var idle: Bool { !timer.isRunning && timer.remaining == timer.duration }
+    private var idle: Bool { timer.idle }
     private var today: Int {
         timer.records.filter { Calendar.current.isDateInToday($0.end) }.count
     }
@@ -19,7 +19,7 @@ struct Home: View {
 
     enum Action: String, Identifiable {
         case reset = "重新计时"
-        case skip = "跳过本轮"
+        case skip = "跳过休息"
         var id: String { rawValue }
     }
 
@@ -53,14 +53,14 @@ struct Home: View {
 
                 Spacer(minLength: 6)
                 ZStack {
-                    Dial(progress: Double(timer.remaining) / Double(timer.duration), color: color)
+                    Dial(progress: timer.progress, color: color)
                     VStack(spacing: 10) {
-                        Text(String(format: "%02d:%02d", timer.remaining / 60, timer.remaining % 60))
+                        Text(timer.displaySeconds.clockText)
                             .font(.system(size: size * 0.235, weight: .medium, design: .rounded))
                             .monospacedDigit()
                             .tracking(-2)
                             .minimumScaleFactor(0.7)
-                            .accessibilityLabel("剩余 \(timer.remaining / 60) 分 \(timer.remaining % 60) 秒")
+                            .accessibilityLabel((timer.phase == .focus ? "已专注 " : "剩余 ") + timer.displaySeconds.clockText)
                         Text(status)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
@@ -81,7 +81,7 @@ struct Home: View {
                     }
                     .foregroundStyle(.secondary)
                 } else {
-                    Label("接下来专注 \(timer.focusMinutes) 分钟", systemImage: "leaf")
+                    Label("接下来专注", systemImage: "leaf")
                         .font(.subheadline).foregroundStyle(.secondary).frame(height: 40)
                 }
 
@@ -103,9 +103,18 @@ struct Home: View {
                             .background(color, in: Capsule())
                     }
                     .sensoryFeedback(.impact(weight: .light), trigger: timer.isRunning)
-                    icon("forward.end.fill", "跳过本轮") {
-                        if idle { store.change { $0.skip() } }
-                        else { confirm = .skip }
+                    if timer.phase == .focus {
+                        Button("结束") { store.change { $0.finish(Date()) } }
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .frame(width: 48, height: 48)
+                            .contentShape(Rectangle())
+                            .disabled(idle)
+                    } else {
+                        icon("forward.end.fill", "跳过休息") {
+                            if idle { store.change { $0.skip() } }
+                            else { confirm = .skip }
+                        }
                     }
                 }
                 Spacer(minLength: 12)
@@ -151,6 +160,7 @@ struct Home: View {
     }
 
     private var status: String {
+        if timer.phase == .focus && timer.isRunning { return "专注中" }
         if let end = timer.deadline {
             return end.formatted(date: .omitted, time: .shortened) + " 结束"
         }
@@ -167,6 +177,15 @@ struct Home: View {
                 .foregroundStyle(.primary)
         }
         .accessibilityLabel(label)
+    }
+}
+
+extension Int {
+    var clockText: String {
+        if self >= 3600 {
+            return String(format: "%d:%02d:%02d", self / 3600, self / 60 % 60, self % 60)
+        }
+        return String(format: "%02d:%02d", self / 60, self % 60)
     }
 }
 

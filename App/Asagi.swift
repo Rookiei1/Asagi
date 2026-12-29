@@ -40,6 +40,7 @@ final class FocusStore: ObservableObject {
         if FileManager.default.fileExists(atPath: file.path) {
             do {
                 timer = try JSONDecoder().decode(TimerEngine.self, from: Data(contentsOf: file))
+                timer.migrate(Date())
             } catch {
                 readFailed = true
                 storageError = true
@@ -56,7 +57,7 @@ final class FocusStore: ObservableObject {
     func refresh(silent: Bool = false) {
         guard active, timer.isRunning else { return }
         let now = Date()
-        guard let end = timer.deadline, end.timeIntervalSince(now) <= Double(timer.remaining - 1) else { return }
+        guard timer.needsRefresh(now) else { return }
         if timer.tick(now) {
             save()
             if !silent {
@@ -99,27 +100,23 @@ final class FocusStore: ObservableObject {
     private func scheduleAlerts() {
         alerts?.cancel()
         center.removeAllPendingNotificationRequests()
-        guard timer.notifications, timer.isRunning else { return }
-        var plan = timer
+        guard timer.notifications, let end = timer.deadline else { return }
+        let autoFocus = timer.autoFocus
+        let sound = timer.sound
         alerts = Task {
-            for index in 0..<(plan.interval * 2) {
-                guard !Task.isCancelled, let end = plan.deadline else { return }
-                let content = UNMutableNotificationContent()
-                content.title = plan.phase.title + "结束"
-                plan.tick(end)
-                if index == plan.interval * 2 - 1 { plan.pause(end) }
-                content.body = plan.isRunning ? "已开始" + plan.phase.title : "接下来是" + plan.phase.title
-                if plan.sound { content.sound = .default }
-                let trigger = UNTimeIntervalNotificationTrigger(
-                    timeInterval: max(1, end.timeIntervalSinceNow), repeats: false
-                )
-                let request = UNNotificationRequest(identifier: "asagi-\(index)", content: content, trigger: trigger)
-                do {
-                    try await center.add(request)
-                } catch {
-                    if !Task.isCancelled { notificationError = true }
-                    return
-                }
+            guard !Task.isCancelled else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "休息结束"
+            content.body = autoFocus ? "已开始专注" : "可以开始下一轮专注了"
+            if sound { content.sound = .default }
+            let trigger = UNTimeIntervalNotificationTrigger(
+                timeInterval: max(1, end.timeIntervalSinceNow), repeats: false
+            )
+            let request = UNNotificationRequest(identifier: "asagi-break", content: content, trigger: trigger)
+            do {
+                try await center.add(request)
+            } catch {
+                if !Task.isCancelled { notificationError = true }
             }
         }
     }
