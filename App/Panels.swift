@@ -1,215 +1,43 @@
 import SwiftUI
 
-struct Settings: View {
-    @ObservedObject var store: FocusStore
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    private var timer: TimerEngine { store.timer }
-
-    private func binding<Value>(_ key: WritableKeyPath<TimerEngine, Value>) -> Binding<Value> {
-        Binding(get: { store.timer[keyPath: key] }, set: { value in
-            store.change { $0[keyPath: key] = value }
-        })
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    minutes("短休息", \.shortMinutes, 1...30)
-                    minutes("长休息", \.longMinutes, 1...60)
-                    Stepper("每 \(timer.interval) 轮长休息一次", value: binding(\.interval), in: 2...8)
-                } header: {
-                    Text("休息时长与间隔")
-                } footer: {
-                    Text("专注从零开始，点结束保存实际时长。")
-                }
-                Section {
-                    Toggle("自动开始休息", isOn: binding(\.autoBreak))
-                    Toggle("自动开始专注", isOn: binding(\.autoFocus))
-                    Stepper("每日目标  \(timer.goal) 轮", value: binding(\.goal), in: 1...16)
-                } footer: {
-                    Text("自动开始专注后，计时会持续到你暂停或结束。")
-                }
-                Section("提醒") {
-                    Toggle("休息结束通知", isOn: Binding(get: { timer.notifications }, set: { on in
-                        if on { store.enableNotifications() }
-                        else { store.change { $0.notifications = false } }
-                    }))
-                    Toggle("休息结束提示音", isOn: binding(\.sound))
-                    Toggle("计时中保持亮屏", isOn: binding(\.keepAwake))
-                }
-            }
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("完成") { dismiss() } }
-            .alert("请检查通知权限", isPresented: $store.notificationError) {
-                Button("打开系统设置") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                }
-                Button("取消", role: .cancel) {}
-            }
-        }
-    }
-
-    private func minutes(_ title: String, _ key: WritableKeyPath<TimerEngine, Int>, _ range: ClosedRange<Int>) -> some View {
-        Picker(title, selection: Binding(get: { timer[keyPath: key] }, set: { value in
-            store.change { timer in
-                timer[keyPath: key] = value
-                if timer.idle { timer.reset() }
-            }
-        })) {
-            ForEach(range, id: \.self) { Text("\($0) 分钟").tag($0) }
-        }
-    }
-}
-
-struct Labels: View {
-    @ObservedObject var store: FocusStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    private var clean: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                HStack {
-                    TextField("新标签", text: $name)
-                        .onSubmit(add)
-                    Button("添加", action: add).disabled(clean.isEmpty || clean.count > 20)
-                }
-                .buttonStyle(.borderless)
-                row("无标签", value: "")
-                ForEach(store.timer.labels, id: \.self) { label in
-                    row(label, value: label)
-                        .swipeActions {
-                            Button("删除", role: .destructive) {
-                                store.change { timer in
-                                    timer.labels.removeAll { $0 == label }
-                                    if timer.label == label { timer.label = "" }
-                                }
-                            }
-                        }
-                }
-            }
-            .navigationTitle("专注标签")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("完成") { dismiss() } }
-        }
-    }
-
-    private func add() {
-        guard !clean.isEmpty, clean.count <= 20 else { return }
-        store.change { timer in
-            if !timer.labels.contains(clean) { timer.labels.append(clean) }
-            timer.label = clean
-        }
-        dismiss()
-    }
-
-    private func row(_ title: String, value: String) -> some View {
-        Button {
-            store.change { $0.label = value }
-            dismiss()
-        } label: {
-            HStack {
-                Text(title).foregroundStyle(.primary)
-                Spacer()
-                if store.timer.label == value { Image(systemName: "checkmark") }
-            }
-            .contentShape(Rectangle())
-        }
-    }
-}
-
 struct History: View {
-    @ObservedObject var store: FocusStore
-    @Environment(\.dismiss) private var dismiss
-    @State private var selected: Date?
-    @State private var deletion: TimerEngine.Record?
-    private var calendar: Calendar { .current }
-    private var days: [Date] {
-        let today = calendar.startOfDay(for: Date())
-        return (0..<7).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: today) }
-    }
-    private var records: [TimerEngine.Record] {
-        store.timer.records.reversed().filter { record in
-            guard let selected else { return true }
-            return calendar.isDate(record.end, inSameDayAs: selected)
-        }
+    let records: [TimerEngine.Record]
+    private var days: [Date: [TimerEngine.Record]] {
+        Dictionary(grouping: records.reversed()) { Calendar.current.startOfDay(for: $0.end) }
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    chart
-                } header: {
-                    Text("最近七天 · 点选日期查看记录")
+        LazyVStack(alignment: .leading, spacing: 0) {
+            Text("历史记录")
+                .font(.system(size: 21, weight: .semibold, design: .serif))
+                .padding(.bottom, 18)
+            if records.isEmpty {
+                Text("暂无记录")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
+            }
+            ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                let entries = days[day] ?? []
+                HStack {
+                    Text(Calendar.current.isDateInToday(day) ? "今天" : day.formatted(date: .abbreviated, time: .omitted))
+                    Spacer()
+                    Text("合计 " + entries.reduce(0) { $0 + $1.totalSeconds }.clockText)
                 }
-                Section {
-                    if records.isEmpty {
-                        Text("完成一轮专注后，记录会显示在这里。")
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(records) { record in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(record.label.isEmpty ? "专注" : record.label)
-                                Text(record.end.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(record.totalSeconds.clockText).monospacedDigit()
-                        }
-                        .swipeActions {
-                            Button("删除", role: .destructive) { deletion = record }
-                        }
-                    }
-                } header: {
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 10)
+                ForEach(entries) { record in
+                    Divider()
                     HStack {
-                        Text(selected == nil ? "全部记录" : "当日记录")
+                        Text(record.end.formatted(date: .omitted, time: .shortened))
                         Spacer()
-                        Text("\(records.count) 轮 · \(records.reduce(0) { $0 + $1.totalSeconds }.clockText)")
+                        Text(record.totalSeconds.clockText)
+                            .fontWeight(.medium)
                     }
+                    .monospacedDigit()
+                    .padding(.vertical, 14)
                 }
-            }
-            .navigationTitle("专注记录")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("完成") { dismiss() } }
-            .alert(item: $deletion) { record in
-                Alert(title: Text("删除这条记录？"), primaryButton: .destructive(Text("删除")) {
-                    store.change { $0.records.removeAll { $0.id == record.id } }
-                }, secondaryButton: .cancel(Text("取消")))
-            }
-        }
-    }
-
-    private var chart: some View {
-        let totals = Dictionary(grouping: store.timer.records) { calendar.startOfDay(for: $0.end) }
-            .mapValues { $0.reduce(0) { $0 + $1.totalSeconds } }
-        let maximum = max(1, days.map { totals[$0] ?? 0 }.max() ?? 0)
-        return HStack(spacing: 3) {
-            ForEach(days, id: \.self) { day in
-                let seconds = totals[day] ?? 0
-                Button {
-                    selected = selected == day ? nil : day
-                } label: {
-                    VStack(spacing: 6) {
-                        Text(seconds == 0 ? "0" : seconds.clockText).font(.caption2).minimumScaleFactor(0.65)
-                        Capsule()
-                            .fill(seconds == 0 ? Color.secondary.opacity(0.2) : Color.teal)
-                            .frame(width: 15, height: max(5, 85 * CGFloat(seconds) / CGFloat(maximum)))
-                            .frame(height: 85, alignment: .bottom)
-                        Text(day.formatted(.dateTime.day())).font(.caption)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(selected == day ? Color.teal.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(day.formatted(date: .abbreviated, time: .omitted))，\(seconds.clockText)")
             }
         }
     }

@@ -2,59 +2,62 @@ import Foundation
 
 let start = Date(timeIntervalSince1970: 1_800_000_000)
 var timer = TimerEngine()
-timer.label = "阅读"
-precondition(timer.idle && timer.displaySeconds == 0)
-timer.start(start)
-precondition(!timer.tick(start.addingTimeInterval(1501)))
-precondition(timer.isRunning && timer.displaySeconds == 1501 && timer.records.isEmpty)
-timer.pause(start.addingTimeInterval(1507))
-precondition(!timer.isRunning && timer.displaySeconds == 1507)
-timer.start(start.addingTimeInterval(2000))
-let data = try JSONEncoder().encode(timer)
-timer = try JSONDecoder().decode(TimerEngine.self, from: data)
-timer.migrate(start.addingTimeInterval(2010))
-timer.finish(start.addingTimeInterval(2010))
-precondition(timer.records.count == 1 && timer.records[0].totalSeconds == 1517)
-precondition(timer.records[0].label == "阅读" && timer.phase == .shortBreak)
-timer.skip()
-timer.start(start)
-timer.reset()
-precondition(timer.idle && timer.displaySeconds == 0 && timer.cycle == 1)
-timer.start(start)
-timer.finish(start.addingTimeInterval(0.5))
-precondition(timer.idle && timer.records.count == 1 && timer.cycle == 1)
 
-var cycle = TimerEngine()
-cycle.autoBreak = true
-cycle.autoFocus = true
-cycle.shortMinutes = 1
-cycle.longMinutes = 2
-cycle.interval = 2
-cycle.start(start)
-cycle.finish(start.addingTimeInterval(40))
-precondition(cycle.isRunning && cycle.phase == .shortBreak)
-cycle.pause(start.addingTimeInterval(50))
-precondition(cycle.remaining == 50)
-cycle.start(start.addingTimeInterval(100))
-precondition(cycle.tick(start.addingTimeInterval(175)))
-precondition(cycle.isRunning && cycle.phase == .focus && cycle.displaySeconds == 25)
-cycle.finish(start.addingTimeInterval(175))
-precondition(cycle.phase == .longBreak && cycle.remaining == 120)
-precondition(cycle.tick(start.addingTimeInterval(295)))
-precondition(cycle.phase == .focus && cycle.cycle == 0 && cycle.isRunning)
+// 从零开始计时。
+precondition(!timer.isRunning && timer.records.isEmpty)
+precondition(timer.elapsed(at: start) == 0)
+timer.toggle(start)
+precondition(timer.isRunning && timer.elapsed(at: start) == 0)
 
+// 正计时超过一小时。
+let overHour = start.addingTimeInterval(3_723)
+precondition(timer.elapsed(at: overHour) == 3_723)
+
+// 停止时保存记录。
+timer.toggle(overHour)
+precondition(!timer.isRunning && timer.records.count == 1)
+precondition(timer.records[0].totalSeconds == 3_723 && timer.records[0].end == overHour)
+
+// 再次开始归零，零秒停止不新增记录。
+let restart = overHour.addingTimeInterval(120)
+timer.toggle(restart)
+precondition(timer.isRunning && timer.elapsed(at: restart) == 0 && timer.records.count == 1)
+timer.toggle(restart)
+precondition(!timer.isRunning && timer.records.count == 1)
+
+// JSON 恢复进行中的计时。
+let liveStart = Date(timeIntervalSince1970: 1_800_100_000)
+var live = TimerEngine()
+live.toggle(liveStart)
+let data = try JSONEncoder().encode(live)
+var restored = try JSONDecoder().decode(TimerEngine.self, from: data)
+precondition(restored.isRunning && restored.records.isEmpty)
+let later = liveStart.addingTimeInterval(75)
+precondition(restored.elapsed(at: later) == 75)
+let finish = liveStart.addingTimeInterval(85)
+precondition(restored.elapsed(at: finish) == 85)
+restored.toggle(finish)
+precondition(!restored.isRunning && restored.records.count == 1)
+precondition(restored.records[0].totalSeconds == 85 && restored.records[0].end == finish)
+
+// 旧版记录保留并换算为总秒数。
 let legacy = """
 {
-  "phase":"focus", "duration":1500, "remaining":1200, "shortMinutes":5, "longMinutes":15,
-  "interval":4, "autoBreak":false, "autoFocus":false, "cycle":1, "goal":4, "label":"学习",
-  "notifications":false, "sound":true, "keepAwake":false, "labels":["学习"],
-  "records":[{"id":"D800B66F-B346-4A70-8033-ED33797FC114","end":0,"label":"学习","minutes":25}]
+  "isRunning": false,
+  "records": [
+    {"id":"D800B66F-B346-4A70-8033-ED33797FC114","end":0,"label":"旧记录","minutes":25},
+    {"id":"0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0","end":3600,"label":"含秒","minutes":2,"seconds":5}
+  ]
 }
 """
 var old = try JSONDecoder().decode(TimerEngine.self, from: Data(legacy.utf8))
-old.migrate(start)
-precondition(!old.isRunning && old.displaySeconds == 300 && old.records[0].totalSeconds == 1500)
-old.start(start)
-old.finish(start.addingTimeInterval(10))
-precondition(old.records.last?.totalSeconds == 310)
+precondition(!old.isRunning && old.records.count == 2)
+precondition(old.records[0].end == Date(timeIntervalSinceReferenceDate: 0) && old.records[0].totalSeconds == 1_500)
+precondition(old.records[1].end == Date(timeIntervalSinceReferenceDate: 3_600) && old.records[1].totalSeconds == 125)
+old.toggle(start)
+old.toggle(start.addingTimeInterval(12))
+precondition(old.records.count == 3)
+precondition(old.records[0].totalSeconds == 1_500 && old.records[1].totalSeconds == 125)
+precondition(old.records[2].totalSeconds == 12 && old.records[2].end == start.addingTimeInterval(12))
+
 print("Timer checks passed")
