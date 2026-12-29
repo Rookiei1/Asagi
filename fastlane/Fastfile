@@ -1,5 +1,6 @@
 require "open3"
 require "tmpdir"
+require "plist"
 
 BUNDLE = "com.rookiei1.asagi"
 TEAM = "NGV55K28X8"
@@ -58,14 +59,14 @@ platform :ios do
     next unless mode == "release"
 
     profile = "match AppStore #{BUNDLE}"
-    update_code_signing_settings(use_automatic_signing: false, path: "Asagi.xcodeproj",
-      targets: ["Asagi"], team_id: TEAM, code_sign_identity: "Apple Distribution", profile_name: profile)
     build = latest_testflight_build_number(api_key: apple_key, app_identifier: BUNDLE,
       version: VERSION, initial_build_number: 0).to_i + 1
     archive = File.join(ENV.fetch("RUNNER_TEMP"), "Asagi.xcarchive")
     ipa = build_app(scheme: "Asagi", configuration: "Release", clean: true,
       archive_path: archive, output_directory: ENV.fetch("RUNNER_TEMP"),
-      xcargs: "CURRENT_PROJECT_VERSION=#{build} INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO",
+      xcargs: "CURRENT_PROJECT_VERSION=#{build} INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO " \
+              "CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=#{TEAM} " \
+              "CODE_SIGN_IDENTITY='Apple Distribution' PROVISIONING_PROFILE_SPECIFIER='#{profile}'",
       export_method: "app-store",
       export_options: { signingStyle: "manual", teamID: TEAM, provisioningProfiles: { BUNDLE => profile },
                         manageAppVersionAndBuildNumber: false })
