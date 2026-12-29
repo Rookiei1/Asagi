@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   testflight:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Rookiei1/Asagi' && github.event.repository.private && github.actor == 'Rookiei1'
-    runs-on: macos-26
+    if: github.ref == 'refs/heads/main' && github.repository == 'Rookiei1/Asagi' && github.actor == 'Rookiei1'
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
@@ -25,6 +25,7 @@ jobs:
       - name: Validate Xcode and timer
         run: |
           set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           swiftc App/TimerEngine.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
@@ -44,13 +45,20 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD_NEXT }}
-          MATCH_GIT_URL: ${{ vars.MATCH_GIT_URL }}
-          MATCH_GIT_BRANCH: ${{ vars.MATCH_GIT_BRANCH }}
-          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          SIGNING_KEY: ${{ inputs.mode == 'bootstrap' && secrets.ASAGI_SIGNING_WRITE_KEY || secrets.ASAGI_SIGNING_READ_KEY }}
           FASTLANE_SKIP_UPDATE_CHECK: '1'
-        run: fastlane ios ship
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$SIGNING_KEY"
+          printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/asagi_ssh"
+          unset SIGNING_KEY
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$RUNNER_TEMP/asagi_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/asagi_ssh -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/asagi_hosts"
+          git ls-remote --exit-code git@github.com:Rookiei1/RebootWatch.git refs/heads/signing-asagi
+          fastlane ios ship
       - name: Clean signing files
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/asagi.p8"
+          rm -f "$RUNNER_TEMP/asagi.p8" "$RUNNER_TEMP/asagi_ssh" "$RUNNER_TEMP/asagi_hosts"
           security delete-keychain asagi_ci.keychain || true

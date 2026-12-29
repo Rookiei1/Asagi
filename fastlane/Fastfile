@@ -40,24 +40,22 @@ platform :ios do
     File.open(keyfile, "w", 0600) { |f| f.puts(ENV.delete("ASC_PRIVATE_KEY").strip) }
     api = apple_key
     UI.user_error!("App ID missing") unless Spaceship::ConnectAPI::BundleId.find(BUNDLE)
-    UI.user_error!("App record missing") unless Spaceship::ConnectAPI::App.find(BUNDLE)
-    %w[MATCH_PASSWORD MATCH_GIT_URL MATCH_GIT_BRANCH MATCH_GIT_BASIC_AUTHORIZATION].each do |name|
-      UI.user_error!("Missing #{name}") if ENV[name].to_s.strip.empty?
-    end
-    repo = ENV.fetch("MATCH_GIT_URL")
-    UI.user_error!("Invalid signing repository") unless repo.match?(%r{\Ahttps://github\.com/Rookiei1/[a-zA-Z0-9_-]+\.git\z})
-    branch = ENV.fetch("MATCH_GIT_BRANCH")
-    UI.user_error!("Invalid signing branch") unless branch.match?(/\Asigning-[a-zA-Z0-9_-]+\z/)
-    next if mode == "diagnose"
+    app = Spaceship::ConnectAPI::App.find(BUNDLE)
+    UI.user_error!("Wrong app record") unless app && app.id.to_s == "6853764265"
+    cert = Spaceship::ConnectAPI::Certificate.all.find { |c| c.id == "WUS3HDT696" }
+    UI.user_error!("Existing certificate unavailable") unless cert && Time.parse(cert.expiration_date.to_s) > Time.now
+    UI.user_error!("Missing signing password") if ENV["MATCH_PASSWORD"].to_s.empty?
 
     setup_ci(keychain_name: "asagi_ci", timeout: 3600)
-    ENV["MATCH_READONLY"] = (mode == "release").to_s
+    ENV["MATCH_READONLY"] = (mode != "bootstrap").to_s
     match(type: "appstore", platform: "ios", api_key: api, team_id: TEAM,
-          app_identifier: [BUNDLE], certificate_id: "WUS3HDT696",
-          git_url: repo, git_branch: branch, clone_branch_directly: true,
-          git_basic_authorization: ENV.fetch("MATCH_GIT_BASIC_AUTHORIZATION"),
-          readonly: mode == "release")
-    next if mode == "bootstrap"
+          app_identifier: [BUNDLE], certificate_id: "WUS3HDT696", skip_provisioning_profiles: mode == "diagnose",
+          git_url: "git@github.com:Rookiei1/RebootWatch.git", git_branch: "signing-asagi",
+          clone_branch_directly: true, generate_apple_certs: true, skip_docs: true,
+          git_full_name: "github-actions[bot]", git_user_email: "41898282+github-actions[bot]@users.noreply.github.com",
+          readonly: mode != "bootstrap")
+    sh("security find-identity -v -p codesigning | grep -F 'NGV55K28X8'")
+    next unless mode == "release"
 
     profile = "match AppStore #{BUNDLE}"
     update_code_signing_settings(use_automatic_signing: false, path: "Asagi.xcodeproj",
@@ -77,6 +75,6 @@ platform :ios do
       verify_application(File.join(dir, "Payload/Asagi.app"), build)
     end
     upload_to_testflight(api_key: apple_key, ipa: ipa, app_identifier: BUNDLE,
-      skip_waiting_for_build_processing: false, skip_submission: true)
+      skip_waiting_for_build_processing: false, skip_submission: true, wait_processing_timeout_duration: 1800)
   end
 end
