@@ -16,7 +16,7 @@ concurrency:
 jobs:
   testflight:
     if: github.ref == 'refs/heads/main' && github.repository == 'Rookiei1/Asagi' && github.actor == 'Rookiei1'
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
@@ -25,7 +25,7 @@ jobs:
       - name: Validate Xcode and timer
         run: |
           set -euo pipefail
-          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           swiftc App/TimerEngine.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
