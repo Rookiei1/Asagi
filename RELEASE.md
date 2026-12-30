@@ -1,5 +1,7 @@
 # 浅葱 · TestFlight
 
+构建 2（1.0.0，提交 `ea6ddaf`）新增七天学习曲线和 51 个语言与地区版本。Apple 已处理完成，构建已加入 `Asagi Internal`，状态为 IN_BETA_TESTING。[上传记录](https://github.com/Rookiei1/C:/Users/86195/Documents/ChatGPT/电脑软件/Asagi/actions/runs/52846076864) · [源码验证](https://github.com/Rookiei1/C:/Users/86195/Documents/ChatGPT/电脑软件/Asagi/actions/runs/52845573588)
+
 iPhone 应用 Asagi，版本 1.0.0，Bundle ID `com.rookiei1.asagi`，团队 `NGV55K28X8`。应用只在设备上记录学习时间，未使用自定义加密或额外签名能力。
 
 [发布工作流](https://github.com/Rookiei1/Asagi/actions/workflows/testflight.yml)使用 main 分支的手动入口。先确认 Apple Developer 的 App ID 和 App Store Connect 应用记录，检查 GitHub Actions 账单状态。首次使用需要验证私有签名存储中的分发证书 WUS3HDT696 和配对私钥。
