@@ -1,6 +1,5 @@
 require "open3"
 require "tmpdir"
-require "plist"
 require "json"
 
 BUNDLE = "com.rookiei1.asagi"
@@ -26,9 +25,11 @@ def verify_application(path, build)
     info["CFBundleShortVersionString"] == VERSION && info["CFBundleVersion"] == build.to_s &&
     info["CFBundlePackageType"] == "APPL" && info["DTPlatformName"] == "iphoneos" &&
     File.executable?(File.join(path, info.fetch("CFBundleExecutable")))
-  raw, _, result = Open3.capture3("codesign", "-d", "--entitlements", "-", path)
-  UI.user_error!("Missing entitlements") unless result.success?
-  entitlements = Plist.parse_xml(raw)
+  raw, _, result = Open3.capture3("codesign", "--display", "--entitlements", "-", "--xml", path)
+  UI.user_error!("Missing entitlements") unless result.success? && !raw.empty?
+  json, result = Open3.capture2("plutil", "-convert", "json", "-o", "-", "-", stdin_data: raw)
+  UI.user_error!("Unable to parse entitlements") unless result.success?
+  entitlements = JSON.parse(json)
   UI.user_error!("Wrong signing identity") unless entitlements["application-identifier"] == "#{TEAM}.#{BUNDLE}" &&
     !entitlements["get-task-allow"]
 end
