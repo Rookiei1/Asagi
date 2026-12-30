@@ -10,4 +10,9 @@ Asagi 的 Actions Secrets 使用 `ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_PRIVATE_K
 2. bootstrap 在已有签名资料上准备首次描述文件。使用此操作前先核对授权和证书。
 3. release 只读安装签名资料，计算构建号，验证归档和 IPA，上传到 TestFlight，等待 Apple 处理。
 
-[公开仓库的源码构建](https://github.com/Rookiei1/Asagi/actions/runs/52586114318)。
+首次发布使用提交 `c36d927`，版本 1.0.0，构建号 1。Apple 已完成处理，状态为 VALID，内部测试状态为 READY_FOR_BETA_TESTING。首次核验时还没有测试组，外部测试尚未提交审核。临时写入密钥已撤销。后续在 [TestFlight 工作流](https://github.com/Rookiei1/Asagi/actions/workflows/testflight.yml) 选择 Run workflow，分支 main，模式 release。
+
+- [计时测试、编译与模拟器截图](https://github.com/Rookiei1/Asagi/actions/runs/52588419112)
+- [证书与私钥检查](https://github.com/Rookiei1/Asagi/actions/runs/52588464678)
+- [首次描述文件准备](https://github.com/Rookiei1/Asagi/actions/runs/52589131278)
+- [上传记录](https://github.com/Rookiei1/Asagi/actions/runs/52717288965) · [Apple 处理和测试组状态](https://appstoreconnect.apple.com/apps/6853764265/testflight/ios)
