@@ -60,4 +60,21 @@ precondition(old.records.count == 3)
 precondition(old.records[0].totalSeconds == 1_500 && old.records[1].totalSeconds == 125)
 precondition(old.records[2].totalSeconds == 12 && old.records[2].end == start.addingTimeInterval(12))
 
+// Daylight saving changes, multiple sessions, missing days and a midnight finish.
+var calendar = Calendar(identifier: .gregorian)
+calendar.timeZone = TimeZone(identifier: "America/New_York")!
+let midnight = calendar.date(from: DateComponents(year: 2026, month: 3, day: 9))!
+let yesterday = calendar.date(byAdding: .day, value: -1, to: midnight)!
+let sessions = [
+    TimerEngine.Record(end: yesterday, seconds: 70),
+    TimerEngine.Record(end: midnight.addingTimeInterval(-1), seconds: 20),
+    TimerEngine.Record(end: midnight, seconds: 30)
+]
+let history = TimerEngine.history(sessions, calendar: calendar)
+let week = TimerEngine.week(endingAt: midnight, in: history, calendar: calendar)
+precondition(week.map(\.seconds) == [0, 0, 0, 0, 0, 90, 30])
+precondition(week[5].id == yesterday && week[6].id == midnight)
+precondition(week[5].records.first?.totalSeconds == 20)
+precondition(TimerEngine.week(endingAt: midnight, in: [:], calendar: calendar).map(\.seconds) == Array(repeating: 0, count: 7))
+
 print("Timer checks passed")

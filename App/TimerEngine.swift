@@ -20,6 +20,28 @@ struct TimerEngine: Codable {
     private(set) var records: [Record] = []
     private var startedAt: Date?
 
+    struct Day: Identifiable {
+        let id: Date
+        let records: [Record]
+        var seconds: Int { records.reduce(0) { $0 + $1.totalSeconds } }
+    }
+
+    static func history(_ records: [Record], calendar: Calendar) -> [Date: Day] {
+        Dictionary(grouping: records.reversed()) { calendar.startOfDay(for: $0.end) }
+            .mapValues { entries in
+                Day(id: calendar.startOfDay(for: entries[0].end), records: entries)
+            }
+    }
+
+    static func week(endingAt now: Date, in history: [Date: Day], calendar: Calendar) -> [Day] {
+        let today = calendar.startOfDay(for: now)
+        return (-6...0).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: today) else { return nil }
+            let day = calendar.startOfDay(for: date)
+            return history[day] ?? Day(id: day, records: [])
+        }
+    }
+
     var isRunning: Bool { startedAt != nil }
 
     func elapsed(at now: Date) -> Int {

@@ -27,6 +27,15 @@ jobs:
           set -o pipefail
           xcodebuild -scheme Asagi -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tee "$RUNNER_TEMP/build.log" | grep -E '(warning:|error:|BUILD (SUCCEEDED|FAILED))'
           test -x build/Build/Products/Release-iphoneos/Asagi.app/Asagi
+          python3 - <<'PY'
+          import json, pathlib
+          app = pathlib.Path("build/Build/Products/Release-iphoneos/Asagi.app")
+          catalog = json.loads(pathlib.Path("App/Localizable.xcstrings").read_text())
+          languages = set(next(iter(catalog["strings"].values()))["localizations"])
+          for lang in languages:
+              assert (app / f"{lang}.lproj" / "Localizable.strings").is_file(), lang
+          print(f"Verified {len(languages)} localizations")
+          PY
       - name: Check simulator layout
         run: |
           set -o pipefail
@@ -35,11 +44,25 @@ jobs:
           xcrun simctl boot "$phone"
           xcrun simctl bootstatus "$phone" -b
           xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/Asagi.app
-          xcrun simctl launch "$phone" com.rookiei1.asagi
-          sleep 3
-          xcrun simctl io "$phone" screenshot home.png
-          xcrun simctl terminate "$phone" com.rookiei1.asagi
+          data=$(xcrun simctl get_app_container "$phone" com.rookiei1.asagi data)
+          python3 - "$data/Documents/focus.json" <<'PY'
+          import datetime, json, pathlib, sys, uuid
+          today = datetime.datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+          epoch = datetime.datetime(2001, 1, 1)
+          records = []
+          for i, minutes in enumerate([40, 95, 0, 60, 80, 25, 50]):
+              if minutes:
+                  end = today - datetime.timedelta(days=6-i)
+                  records.append(dict(id=str(uuid.uuid4()), end=(end-epoch).total_seconds(), seconds=minutes*60))
+          pathlib.Path(sys.argv[1]).write_text(json.dumps(dict(records=records)))
+          PY
+          for language in zh-Hans en ar; do
+            xcrun simctl launch "$phone" com.rookiei1.asagi -AppleLanguages "($language)"
+            sleep 3
+            xcrun simctl io "$phone" screenshot "home-$language.png"
+            xcrun simctl terminate "$phone" com.rookiei1.asagi
+          done
       - uses: actions/upload-artifact@v6
         with:
           name: preview
-          path: home.png
+          path: home-*.png

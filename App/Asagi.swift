@@ -14,7 +14,7 @@ struct AsagiApp: App {
 @MainActor
 final class StudyStore: ObservableObject {
     @Published private(set) var timer = TimerEngine()
-    @Published private(set) var error: String?
+    @Published private(set) var error: LocalizedStringKey?
     private var canSave = true
     private let file = URL.documentsDirectory.appendingPathComponent("focus.json")
 
